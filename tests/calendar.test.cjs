@@ -1,0 +1,12 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('生成/訂單管理app/index.html','utf8');new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]);
+const nodes={calendarMonth:{value:'2028-02'},calendarGrid:{querySelectorAll(){return[]}},calendarSummary:{},calendarUndated:{querySelectorAll(){return[]}}};
+const ctx={$:id=>nodes[id],busy:false,data:[],edit:id=>ctx.opened=id};vm.createContext(ctx);
+for(const [start,end] of [['function escapeHTML(s)','const flow='],['function rawItems(o)','function recalcItem('],['function normDate(v)','function calendarMonthValue('],['function calendarMonthValue(','function orderProductKey(']])vm.runInContext(html.slice(html.indexOf(start),html.indexOf(end)),ctx);
+ctx.data=[{id:'a',customer:'小明',due:'2028-02-29',status:'待交付',items:[{product:'雪花酥',quantity:2},{product:'鳳梨酥',quantity:3}]},{id:'b',customer:'取消客人',due:'2028-02-29',status:'已取消',product:'蛋糕'},{id:'c',customer:'下月客人',due:'2028-03-01',status:'待付款',product:'蛋糕'},{id:'d',customer:'未填日期',due:'',status:'待付款',product:'蛋糕'}];
+ctx.renderCalendar();assert.match(nodes.calendarGrid.innerHTML,/2028-02-29/);assert.match(nodes.calendarGrid.innerHTML,/<strong>小明<\/strong><span class="calendar-product">雪花酥 ×2<\/span><span class="calendar-product">鳳梨酥 ×3<\/span>/);assert.doesNotMatch(nodes.calendarGrid.innerHTML,/取消客人|下月客人|未填日期/);assert.match(nodes.calendarSummary.textContent,/1 筆/);assert.match(nodes.calendarUndated.innerHTML,/未填日期/);assert.equal((nodes.calendarGrid.innerHTML.match(/class="calendar-weekday"/g)||[]).length,7);
+ctx.changeCalendarMonth(1);assert.equal(nodes.calendarMonth.value,'2028-03');assert.match(nodes.calendarGrid.innerHTML,/下月客人/);
+nodes.calendarMonth.value='2027-12';ctx.changeCalendarMonth(1);assert.equal(nodes.calendarMonth.value,'2028-01');
+assert.match(ctx.calendarOrderHTML({id:'x',customer:'<script>',product:'<img>',quantity:1,status:'待付款'}),/&lt;script&gt;/);
+const button={dataset:{calendarOrder:'a'}};nodes.calendarGrid.querySelectorAll=()=>[button];ctx.renderCalendar();button.onclick();assert.equal(ctx.opened,'a');
+console.log('Calendar PASS: leap day, per-product lines, cancelled exclusion, month filtering, undated, year rollover, escaped text, order navigation');
