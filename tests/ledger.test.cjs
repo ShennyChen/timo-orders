@@ -1,0 +1,13 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('生成/訂單管理app/TimoLedger.gs','utf8');
+const rows=[];const sheet={appendRow:r=>rows.push([...r]),setFrozenRows(){},getLastRow:()=>rows.length,getRange(r,c,n=1,w=1){return{getValues:()=>rows.slice(r-1,r-1+n).map(a=>a.slice(c-1,c-1+w)),setNumberFormat(){},setValues(v){for(let i=0;i<v.length;i++){rows[r-1+i]??=[];v[i].forEach((x,j)=>rows[r-1+i][c-1+j]=x)}}}}};let exists=false;
+const ss={getSheetByName:()=>exists?sheet:null,insertSheet:()=>{exists=true;return sheet}};
+const ctx={SpreadsheetApp:{flush(){}},cellValue:(h,v)=>v};vm.createContext(ctx);vm.runInContext(source,ctx);const run=b=>ctx.timoLedger_(ss,b);
+assert.equal(run({action:'listExpenses'}).expenses.length,0);
+let exp={id:'TEST',date:'2026-12-02',category:'材料',item:'奶油',amount:120,notes:''};const one=run({action:'saveExpense',expense:exp});let list=run({action:'listExpenses'}).expenses;assert.equal(list[0].amount,120);assert.equal(list[0].date,exp.date);
+assert.throws(()=>run({action:'saveExpense',expense:{...exp,amount:200}}),/已有更新/);
+const two=run({action:'saveExpense',expense:{...exp,amount:200,updatedAt:one.updatedAt}});assert.notEqual(one.updatedAt,two.updatedAt);assert.equal(rows.length,2);assert.equal(run({action:'listExpenses'}).expenses[0].amount,200);
+for(const change of [{date:'2026-02-30'},{amount:-1},{amount:1.5},{category:'invalid'},{item:''},{id:'../bad'}])assert.throws(()=>run({action:'saveExpense',expense:{...exp,...change}}));
+run({action:'saveExpense',expense:{...exp,id:'FORMULA',item:'=1+1',notes:'@bad'}});assert.equal(rows[2][3],"'=1+1");assert.equal(rows[2][5],"'@bad");
+console.log('Ledger PASS: create/read/update, version conflicts, invalid date/amount/category/fields, formula escaping');
+const html=fs.readFileSync('生成/訂單管理app/index.html','utf8');new vm.Script(html.match(/<script>([\s\S]*)<\/script>/)[1]);assert.match(html,/updatedAt:\(expenses.find/);

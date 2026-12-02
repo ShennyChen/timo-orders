@@ -11,6 +11,7 @@ function doPost(e) {
     lock.waitLock(15000);
     try {
       const ss = SpreadsheetApp.getActiveSpreadsheet();
+      if (body.action === 'listExpenses' || body.action === 'saveExpense') return json(timoLedger_(ss, body));
       let sheet = ss.getSheetByName(SHEET_NAME);
       if (!sheet) { sheet=ss.insertSheet(SHEET_NAME);sheet.appendRow(HEADERS); }
       timoEnsurePolicyColumns_(sheet);
@@ -18,6 +19,24 @@ function doPost(e) {
       if (body.action === 'list') {
         const rows = sheet.getDataRange().getValues().slice(1);
         return json({ok:true,orders:rows.filter(r=>r[0]).map(r=>Object.fromEntries(HEADERS.map((h,i)=>[h,cellValue(h,r[i])])))});
+      }
+      if (body.action === 'delete') {
+        if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(body.id)) throw Error('訂單編號格式錯誤');
+        const ids=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,1).getValues().flat():[];
+        const index=ids.findIndex(id=>id===body.id);
+        if(index<0) throw Error('訂單不存在，請先重新整理');
+        const row=sheet.getRange(index+2,1,1,HEADERS.length).getValues()[0];
+        const previous=cellValue('updatedAt',row[11]);
+        if(!body.updatedAt || body.updatedAt!==previous) throw Error('此訂單已有更新，請先重新整理再刪除');
+        let archive=ss.getSheetByName('DeletedOrders');
+        if(!archive){archive=ss.insertSheet('DeletedOrders');archive.appendRow([...HEADERS,'deletedAt']);}
+        const archiveHeaders=archive.getRange(1,1,1,HEADERS.length+1).getValues()[0];
+        if([...HEADERS,'deletedAt'].some((h,i)=>archiveHeaders[i]!==h)) throw Error('刪單備份標題不符，尚未刪除');
+        archive.appendRow([...row.map(v=>typeof v==='string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(v)?"'"+v:v),new Date().toISOString()]);
+        SpreadsheetApp.flush();
+        sheet.deleteRow(index+2);
+        SpreadsheetApp.flush();
+        return json({ok:true,id:body.id});
       }
       if (body.action === 'save') {
         const o=body.order||{};
